@@ -1,16 +1,19 @@
-# Dockerfile
+# Use the official TF CPU image (2.12.x matches your version)
+FROM tensorflow/tensorflow:2.12.0-slim
 
-FROM python:3.11-slim
-
+# Set working dir
 WORKDIR /app
-COPY requirements.txt .
+
+# Copy and install Python deps (minus tensorflow)
+COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
+# Copy your app code and static assets
 COPY . .
 
-# expose the port FastAPI will listen on
-ENV PORT=8080
-EXPOSE 8080
+# Expose the port Heroku uses
+ENV PORT=8000
+EXPOSE 8000
 
-# Use Uvicorn for production
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8080"]
+# Start your FastAPI app
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
