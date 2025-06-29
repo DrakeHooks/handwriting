@@ -1,20 +1,20 @@
 # .dockerignore
 
 # Git metadata
-.git
-.gitignore
+# .git
+# .gitignore
 
 # Python artifacts
 # __pycache__/
-*.pyc
-*.pyo
+# *.pyc
+# *.pyo
 
 # Editor configs
-.vscode/
-.idea/
+# .vscode/
+# .idea/
 
 # Heroku/Container config files
-heroku.yml
+# heroku.yml
 
 # Don’t exclude your model files unless you want to copy them manually
 # (if you do, add model/ here and copy explicitly in your Dockerfile)
