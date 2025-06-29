@@ -2,7 +2,7 @@ fastapi
 uvicorn
 httpx
 python-multipart
-
+tensorflow==2.12.0
 syncedlyrics
 
 matplotlib>=2.1.0
