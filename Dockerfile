@@ -1,5 +1,5 @@
 # Use the official TF CPU image (2.12.x matches your version)
-FROM tensorflow/tensorflow:2.12.0-slim
+FROM tensorflow/tensorflow:2.12.0
 
 # Set working dir
 WORKDIR /app
