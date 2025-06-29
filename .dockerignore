@@ -1,15 +1,20 @@
-# flyctl launch added from .gitignore
-**\model\data\raw\ascii
-**\model\data\raw\lineStrokes
-**\model\data\raw\original
-**\model\data\processed
+# .dockerignore
 
-**\logs
-**\predictions
+# Git metadata
+.git
+.gitignore
 
-**\.idea
-**\venv
-**\img
-**\__pycache__
-_main.py
-fly.toml
+# Python artifacts
+__pycache__/
+*.pyc
+*.pyo
+
+# Editor configs
+.vscode/
+.idea/
+
+# Heroku/Container config files
+heroku.yml
+
+# Don’t exclude your model files unless you want to copy them manually
+# (if you do, add model/ here and copy explicitly in your Dockerfile)
