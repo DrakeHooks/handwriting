@@ -3,7 +3,6 @@ uvicorn
 httpx
 python-multipart
 
-handwriting-synthesis
 syncedlyrics
 
 matplotlib>=2.1.0
