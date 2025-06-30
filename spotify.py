@@ -6,7 +6,7 @@ router = APIRouter()
 
 SPOTIFY_CLIENT_ID     = "a1f2d412dc7344c69086e8d9e1d8ef8d"
 SPOTIFY_CLIENT_SECRET = "fddcb41b1f584704bee7d0d990399622"
-REDIRECT_URI          = "http://127.0.0.1:8000/callback"
+REDIRECT_URI          = "https://handwriting-873ccdfdcbaa.herokuapp.com/callback"
 # we only need these two now
 SCOPE = "user-read-playback-state user-read-currently-playing"
 
