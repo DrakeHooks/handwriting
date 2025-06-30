@@ -6,11 +6,8 @@ router = APIRouter()
 
 SPOTIFY_CLIENT_ID     = "a1f2d412dc7344c69086e8d9e1d8ef8d"
 SPOTIFY_CLIENT_SECRET = "fddcb41b1f584704bee7d0d990399622"
-REDIRECT_URI          = "https://handwriting.drakehooks.net/callback"
-# we only need these two now
+REDIRECT_URI          = "https://handwriting-873ccdfdcbaa.herokuapp.com/callback"
 SCOPE = "user-read-playback-state user-read-currently-playing"
-
-user_tokens = {}
 
 def get_spotify_auth_url(state: str):
     params = {
@@ -56,13 +53,13 @@ async def callback(request: Request):
         return RedirectResponse("/")
 
     tokens = resp.json()
-    user_tokens["access_token"] = tokens["access_token"]
-    user_tokens["refresh_token"] = tokens.get("refresh_token")
+    request.session["access_token"] = tokens["access_token"]
+    request.session["refresh_token"] = tokens.get("refresh_token")
     return RedirectResponse("/")
 
 @router.get("/current-track")
-async def current_track():
-    token = user_tokens.get("access_token")
+async def current_track(request: Request):
+    token = request.session.get("access_token")
     if not token:
         return JSONResponse({"error": "Not logged in"}, status_code=401)
 

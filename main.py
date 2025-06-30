@@ -1,15 +1,28 @@
-
 import os
 import re
 import httpx
 import syncedlyrics
-from fastapi import FastAPI, Form
-from fastapi.responses import HTMLResponse, Response, JSONResponse
+from fastapi import FastAPI, Form, Request
+from fastapi.responses import HTMLResponse, Response, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.sessions import SessionMiddleware
 from handwriting_synthesis import Hand
-from spotify import router as spotify_router, user_tokens
+from spotify import router as spotify_router  # user_tokens removed
 
 app = FastAPI()
+
+# ✅ Session middleware with secure fallback
+from datetime import timedelta
+
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=os.environ.get("SESSION_SECRET", "dev-secret-key"),
+    max_age=900,  # 900 seconds = 15 minutes
+    session_cookie="handwriting_session"
+)
+
+
+# ✅ Include routes and static files
 app.include_router(spotify_router)
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
@@ -17,18 +30,22 @@ hand = Hand()
 os.makedirs("generated", exist_ok=True)
 
 def sanitize_text(text: str) -> str:
-    # allow letters, digits, spaces, apostrophe, colon, and comma
     cleaned = re.sub(r"[^A-Za-z0-9':, ]+", "", text)
     cleaned = re.sub(r"\s+", " ", cleaned).strip()
-    return cleaned[:80]  # cap to model’s max length
+    return cleaned[:80]
 
 @app.get("/", response_class=HTMLResponse)
 async def serve_index():
     return open("static/index.html", encoding="utf-8").read()
 
 @app.get("/auth-status")
-async def auth_status():
-    return {"logged_in": bool(user_tokens.get("access_token"))}
+async def auth_status(request: Request):
+    return {"logged_in": bool(request.session.get("access_token"))}
+
+@app.get("/logout")
+async def logout(request: Request):
+    request.session.clear()
+    return RedirectResponse("/")
 
 @app.post("/generate-svg")
 async def generate_svg(text: str = Form(...)):
@@ -51,8 +68,8 @@ async def generate_svg(text: str = Form(...)):
         return Response(content="", media_type="image/svg+xml")
 
 @app.get("/lyrics-lrc")
-async def lyrics_lrc():
-    token = user_tokens.get("access_token")
+async def lyrics_lrc(request: Request):
+    token = request.session.get("access_token")
     if not token:
         return JSONResponse([], status_code=401)
 
@@ -71,13 +88,11 @@ async def lyrics_lrc():
     title  = item["name"]
     artist = item["artists"][0]["name"]
 
-    # fetch word-level LRC
     try:
         lrc = syncedlyrics.search(f"{title} {artist}", enhanced=True)
     except:
         return JSONResponse([], status_code=500)
 
-    # parse into word cues
     word_cues = []
     for line in lrc.splitlines():
         m = re.match(r"\[(\d{2}):(\d{2})[.:](\d{2,3})\](.*)", line)
@@ -89,7 +104,6 @@ async def lyrics_lrc():
         for w in clean.split():
             word_cues.append({"time_ms": ms, "word": w})
 
-    # group into 6-word chunks
     grouped = []
     for i in range(0, len(word_cues), 6):
         chunk = word_cues[i : i + 6]
