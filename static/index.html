@@ -1,47 +1,120 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8"/>
-  <title>Handwriting + Lyrics Sync (Poll-Driven)</title>
+  <meta charset="UTF-8" />
+  <title>Handwriting + Lyrics Sync</title>
   <style>
-    html,body {
-      margin:0; padding:0;
-      width:100%; height:100%;
-      overflow:hidden; background:#fff;
-      font-family:sans-serif; user-select:none;
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: #fff;
+      font-family: sans-serif;
+      user-select: none;
     }
+
     #canvas {
-      box-sizing:border-box;
-      width:100%; height:100%;
-      padding:2rem;
-      display:flex; align-items:center; justify-content:center;
-      white-space:pre-wrap;
+      width: 100%;
+      height: calc(100% - 6rem);
+      box-sizing: border-box;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      white-space: pre-wrap;
+      margin-top: 6rem;
     }
+
     #hiddenInput {
-      position:absolute; opacity:0; pointer-events:none;
+      position: absolute;
+      opacity: 0;
+      pointer-events: none;
     }
-    #loginButton {
-      position:fixed; top:1rem; right:1rem;
-      padding:.5rem 1rem; font-size:1rem; cursor:pointer;
-      z-index:10;
+
+    /* ✅ Tick fixed in top-right, links expand left with no wrapping */
+    .spotify-link {
+      position: fixed;
+      top: 1rem;
+      right: 1rem;
+      z-index: 9999;
     }
+
+    .spotify-link .tick {
+      font-size: 48px;
+      font-family: Helvetica, sans-serif;
+      cursor: pointer;
+      user-select: none;
+      background: white;
+    }
+
+    .spotify-link .link-menu {
+      position: absolute;
+      top: 0;
+      right: calc(100% + 1rem); /* ✅ space between tick and links */
+      display: none;
+      flex-direction: row-reverse;
+      gap: 1rem;
+      background: white;
+      white-space: nowrap; /* ✅ prevent text wrap */
+    }
+
+    .spotify-link .link-menu.visible {
+      display: flex;
+    }
+
+    .spotify-link .link-menu a {
+      font-size: 28px;
+      color: black;
+      text-decoration: none;
+      font-family: Helvetica, sans-serif;
+      white-space: nowrap;
+    }
+
+    @media (min-width: 900px) {
+      .spotify-link .tick {
+        font-size: 32px;
+      }
+
+      .spotify-link .link-menu a {
+        font-size: 20px;
+      }
+
+      #canvas {
+        height: calc(100% - 5rem);
+        margin-top: 5rem;
+      }
+    }
+
+    @media (max-width: 400px) {
+      .spotify-link .link-menu a {
+        font-size: 22px;
+      }
+    }
+
     #nowPlaying {
-      position:fixed; bottom:1rem; right:1rem;
-      background:rgba(255,255,255,0.8);
-      padding:.3rem .6rem; border-radius:.3rem;
-      font-size:.9rem;
-      font-family:'Helvetica',sans-serif;
-      font-style:italic;
-      pointer-events:none; z-index:10;
+      position: fixed;
+      bottom: 1rem;
+      right: 1rem;
+      background: rgba(255,255,255,0.8);
+      padding: 0.3rem 0.6rem;
+      border-radius: 0.3rem;
+      font-size: 0.9rem;
+      font-family: 'Helvetica', sans-serif;
+      font-style: italic;
+      pointer-events: none;
+      z-index: 10;
     }
+
     @keyframes floatUp {
       from { transform: translateY(0); }
       to   { transform: translateY(-5px); }
     }
+
     #nowPlaying .char {
-      display:inline-block;
-      animation:floatUp 0.6s ease-in-out infinite alternate;
+      display: inline-block;
+      animation: floatUp 0.6s ease-in-out infinite alternate;
     }
+
     .loading {
       color: gray;
       font-size: 1.2rem;
@@ -51,38 +124,49 @@
 <body onclick="hiddenInput.focus()" onkeydown="hiddenInput.focus()">
   <input id="hiddenInput" autofocus autocomplete="off"
          autocorrect="off" autocapitalize="off" spellcheck="false" />
-  <button id="loginButton">Login to Spotify</button>
+
+  <!-- ✅ Tick fixed, links expand left with no wrap -->
+  <div class="spotify-link">
+    <span class="tick" onclick="toggleLinks(event)">\</span>
+    <div class="link-menu" id="linkMenu">
+      <a href="/login">spotify (beta)</a>
+    </div>
+  </div>
+
   <div id="canvas"></div>
   <div id="nowPlaying"></div>
 
   <script>
+    function toggleLinks(event) {
+      event.stopPropagation();
+      const menu = document.getElementById('linkMenu');
+      const tick = document.querySelector('.spotify-link .tick');
+      const expanded = menu.classList.toggle('visible');
+      tick.textContent = expanded ? '/' : '\\';
+    }
+
     const hiddenInput = document.getElementById('hiddenInput');
-    const loginButton = document.getElementById('loginButton');
     const canvas = document.getElementById('canvas');
     const nowPlaying = document.getElementById('nowPlaying');
 
     let controller, typingTimeout;
     let cues = [], lastTrackId = null, lastDisplayedIndex = -1;
-
-    // Cache for preloaded SVGs
     const svgCache = new Map();
 
-    // Format time exactly as before
     function getCurrentTimeString() {
-      const opts = { hour:'numeric', minute:'2-digit', hour12:true, timeZone:'America/New_York' };
+      const opts = { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'America/New_York' };
       return `It's ${new Date().toLocaleTimeString('en-US', opts)} in Wilmington, NC`;
     }
+
     async function showCurrentTime() {
       await showHandwriting(getCurrentTimeString());
     }
 
-    // Style raw SVG
     const styleSVG = raw => raw.replace(
       '<svg',
       '<svg style="max-width:90vw;max-height:90vh;" preserveAspectRatio="xMidYMid meet"'
     );
 
-    // Core: render handwriting, instant if cached
     async function showHandwriting(text) {
       controller?.abort();
       controller = new AbortController();
@@ -98,7 +182,7 @@
       const fd = new FormData();
       fd.append('text', text);
       try {
-        const res = await fetch('/generate-svg', { method:'POST', body:fd, signal:controller.signal });
+        const res = await fetch('/generate-svg', { method: 'POST', body: fd, signal: controller.signal });
         const raw = await res.text();
         svgCache.set(text, raw);
         canvas.innerHTML = styleSVG(raw);
@@ -107,25 +191,21 @@
       }
     }
 
-    // Preload all chunks into cache once per track
     async function preloadAllChunks() {
       for (let cue of cues) {
         if (svgCache.has(cue.text)) continue;
         const fd = new FormData();
         fd.append('text', cue.text);
         try {
-          const res = await fetch('/generate-svg', { method:'POST', body:fd });
+          const res = await fetch('/generate-svg', { method: 'POST', body: fd });
           if (res.ok) {
             const raw = await res.text();
             svgCache.set(cue.text, raw);
           }
-        } catch {
-          // ignore
-        }
+        } catch {}
       }
     }
 
-    // Load & group lyrics when track changes
     async function loadTimedLyrics(trackId) {
       if (trackId === lastTrackId) return;
       lastTrackId = trackId;
@@ -135,11 +215,13 @@
       await preloadAllChunks();
     }
 
-    // Update the Now Playing badge, with animated Helvetica italic
     function updateBadge(item) {
-      if (!item) { nowPlaying.textContent = ''; return; }
+      if (!item) {
+        nowPlaying.textContent = '';
+        return;
+      }
       const artist = item.artists[0].name;
-      const title  = item.name;
+      const title = item.name;
       let html = 'Now Playing: ';
       const full = `${artist} — ${title}`;
       full.split('').forEach((ch, i) => {
@@ -149,7 +231,6 @@
       nowPlaying.innerHTML = html;
     }
 
-    // Polls `/current-track` every second, drives the display
     async function pollPlayback() {
       try {
         const res = await fetch('/current-track');
@@ -166,7 +247,6 @@
         }
 
         if (isPlaying && cues.length) {
-          // find the highest index whose time_ms ≤ prog
           let idx = -1;
           for (let i = 0; i < cues.length; i++) {
             if (cues[i].time_ms <= prog) idx = i;
@@ -177,19 +257,12 @@
             showHandwriting(cues[idx].text);
           }
         } else if (!isPlaying) {
-          // when paused, show Play hint
           showHandwriting('▶️ Press Play');
         }
-      } catch {
-        // silent
-      }
+      } catch {}
     }
 
-    loginButton.onclick = () => location.href = '/login';
-
-    // Initialization
     async function init() {
-      // initial time & typing override
       await showCurrentTime();
       setInterval(() => {
         if (!hiddenInput.value.trim()) showCurrentTime();
@@ -203,23 +276,19 @@
           t.trim() ? showHandwriting(t) : showCurrentTime();
         }, 100);
       });
-      window.addEventListener('click',  () => hiddenInput.focus());
-      window.addEventListener('keydown',() => hiddenInput.focus());
 
-      // auth check then start polling
+      window.addEventListener('click', () => hiddenInput.focus());
+      window.addEventListener('keydown', () => hiddenInput.focus());
+
       try {
         const { logged_in } = await (await fetch('/auth-status')).json();
         if (logged_in) {
-          loginButton.style.display = 'none';
+          document.querySelector('.spotify-link').style.display = 'none';
           hiddenInput.style.display = 'none';
           await pollPlayback();
           setInterval(pollPlayback, 1000);
-        } else {
-          loginButton.style.display = 'block';
         }
-      } catch {
-        loginButton.style.display = 'block';
-      }
+      } catch {}
     }
 
     init();

@@ -1,4 +1,4 @@
-import os
+import os 
 import re
 import httpx
 import syncedlyrics
@@ -20,7 +20,6 @@ app.add_middleware(
     max_age=900,  # 900 seconds = 15 minutes
     session_cookie="handwriting_session"
 )
-
 
 # ✅ Include routes and static files
 app.include_router(spotify_router)
@@ -102,7 +101,8 @@ async def lyrics_lrc(request: Request):
         ms = int(mm) * 60000 + int(ss) * 1000 + int(frac.ljust(3, "0"))
         clean = sanitize_text(txt)
         for w in clean.split():
-            word_cues.append({"time_ms": ms, "word": w})
+            if not w.isdigit():  # ✅ skip numeric-only words
+                word_cues.append({"time_ms": ms, "word": w})
 
     grouped = []
     for i in range(0, len(word_cues), 6):
