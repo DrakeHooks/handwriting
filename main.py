@@ -1,3 +1,6 @@
+## Drake Hooks 
+## Handwriting 2024
+
 import os 
 import re
 import httpx
@@ -99,6 +102,10 @@ async def lyrics_lrc(request: Request):
             continue
         mm, ss, frac, txt = m.groups()
         ms = int(mm) * 60000 + int(ss) * 1000 + int(frac.ljust(3, "0"))
+
+        # 🔍 Remove embedded timestamps like "00:4480" or "12.345"
+        txt = re.sub(r"\d{2}[:.]\d{2,4}", "", txt)
+
         clean = sanitize_text(txt)
         for w in clean.split():
             if not w.isdigit():  # ✅ skip numeric-only words
