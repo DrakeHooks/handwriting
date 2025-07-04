@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <title>handwriting</title>
-  <link rel="icon" href="/static/favicon.ico" type="image/x-icon">
+    <link rel="icon" href="/static/favicon.ico" type="image/x-icon">
   <style>
     html, body {
       margin: 0;
@@ -32,7 +32,6 @@
       pointer-events: none;
     }
 
-    /* ✅ Tick fixed in top-right, links expand left with no wrapping */
     .spotify-link {
       position: fixed;
       top: 1rem;
@@ -51,12 +50,12 @@
     .spotify-link .link-menu {
       position: absolute;
       top: 0;
-      right: calc(100% + 1rem); /* ✅ space between tick and links */
+      right: calc(100% + 1rem);
       display: none;
       flex-direction: row-reverse;
       gap: 1rem;
       background: white;
-      white-space: nowrap; /* ✅ prevent text wrap */
+      white-space: nowrap;
     }
 
     .spotify-link .link-menu.visible {
@@ -120,13 +119,23 @@
       color: gray;
       font-size: 1.2rem;
     }
+
+    /* ✅ Pop-in image always on top */
+    #popImage {
+      position: fixed;
+      width: 160px;
+      opacity: 0;
+      z-index: 99999; /* ✅ always on top */
+      transition: opacity 1s ease-in-out;
+      pointer-events: none;
+      display: none;
+    }
   </style>
 </head>
 <body onclick="hiddenInput.focus()" onkeydown="hiddenInput.focus()">
   <input id="hiddenInput" autofocus autocomplete="off"
          autocorrect="off" autocapitalize="off" spellcheck="false" />
 
-  <!-- ✅ Tick fixed, links expand left with no wrap -->
   <div class="spotify-link">
     <span class="tick" onclick="toggleLinks(event)">\</span>
     <div class="link-menu" id="linkMenu">
@@ -136,6 +145,9 @@
 
   <div id="canvas"></div>
   <div id="nowPlaying"></div>
+
+  <!-- ✅ Pop-in PNG overlay -->
+  <img id="popImage" src="/static/pop.png" />
 
   <script>
     function toggleLinks(event) {
@@ -153,6 +165,48 @@
     let controller, typingTimeout;
     let cues = [], lastTrackId = null, lastDisplayedIndex = -1;
     const svgCache = new Map();
+
+    // ✅ Pop-in image logic
+    let popTimer = null;
+
+    function showPopImage() {
+      const img = document.getElementById('popImage');
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+
+      const startX = Math.random() * (vw - 200);
+      const startY = Math.random() * (vh - 200);
+      img.style.left = `${startX}px`;
+      img.style.top = `${startY}px`;
+      img.style.opacity = '1';
+      img.style.display = 'block';
+
+      let dx = (Math.random() < 0.5 ? -1 : 1) * (2 + Math.random() * 3);
+      let dy = (Math.random() < 0.5 ? -1 : 1) * (1 + Math.random() * 2);
+      let steps = 60;
+
+      const move = () => {
+        const x = parseFloat(img.style.left);
+        const y = parseFloat(img.style.top);
+        img.style.left = `${x + dx}px`;
+        img.style.top = `${y + dy}px`;
+        if (--steps > 0) requestAnimationFrame(move);
+        else {
+          img.style.opacity = '0';
+          setTimeout(() => img.style.display = 'none', 1000);
+        }
+      };
+
+      requestAnimationFrame(move);
+    }
+
+    function randomPopLoop() {
+      if (popTimer) clearTimeout(popTimer);
+      popTimer = setTimeout(() => {
+        showPopImage();
+        randomPopLoop();
+      }, 20000 + Math.random() * 20000);
+    }
 
     function getCurrentTimeString() {
       const opts = { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'America/New_York' };
@@ -248,6 +302,7 @@
         }
 
         if (isPlaying && cues.length) {
+          if (!popTimer) randomPopLoop();
           let idx = -1;
           for (let i = 0; i < cues.length; i++) {
             if (cues[i].time_ms <= prog) idx = i;
@@ -258,6 +313,10 @@
             showHandwriting(cues[idx].text);
           }
         } else if (!isPlaying) {
+          if (popTimer) {
+            clearTimeout(popTimer);
+            popTimer = null;
+          }
           showHandwriting('▶️ Press Play');
         }
       } catch {}
