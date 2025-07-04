@@ -24,6 +24,8 @@
       justify-content: center;
       white-space: pre-wrap;
       margin-top: 6rem;
+      position: relative;
+      z-index: 1;
     }
 
     #hiddenInput {
@@ -85,12 +87,6 @@
       }
     }
 
-    @media (max-width: 400px) {
-      .spotify-link .link-menu a {
-        font-size: 22px;
-      }
-    }
-
     #nowPlaying {
       position: fixed;
       bottom: 1rem;
@@ -120,15 +116,66 @@
       font-size: 1.2rem;
     }
 
-    /* ✅ Pop-in image always on top */
-    #popImage {
-      position: fixed;
-      width: 160px;
-      opacity: 0;
-      z-index: 99999; /* ✅ always on top */
-      transition: opacity 1s ease-in-out;
+    /* ✨ Sparkle animation container */
+    #sparkle-container {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
       pointer-events: none;
-      display: none;
+      z-index: 999;
+    }
+
+    .sparkle {
+      position: absolute;
+      width: 6px;
+      height: 6px;
+      background: black;
+      border-radius: 50%;
+      opacity: 0;
+      animation: sparkleAnim 2s ease-in-out infinite;
+    }
+
+    .sparkle::before, .sparkle::after {
+      content: '';
+      position: absolute;
+      background: black;
+      transform: rotate(45deg);
+    }
+
+    .sparkle::before {
+      width: 12px;
+      height: 2px;
+      top: 2px;
+      left: -3px;
+    }
+
+    .sparkle::after {
+      width: 2px;
+      height: 12px;
+      top: -3px;
+      left: 2px;
+    }
+
+    @keyframes sparkleAnim {
+      0% {
+        transform: scale(0.8) translateY(0);
+        opacity: 0;
+      }
+      25% {
+        opacity: 1;
+      }
+      50% {
+        transform: scale(1.2) translateY(-10px);
+      }
+      75% {
+        opacity: 1;
+      }
+      100% {
+        transform: scale(0.8) translateY(-20px);
+        opacity: 0;
+      }
     }
   </style>
 </head>
@@ -143,11 +190,10 @@
     </div>
   </div>
 
-  <div id="canvas"></div>
+  <div id="canvas">
+    <div id="sparkle-container"></div>
+  </div>
   <div id="nowPlaying"></div>
-
-  <!-- ✅ Pop-in PNG overlay -->
-  <img id="popImage" src="/static/pop.png" />
 
   <script>
     function toggleLinks(event) {
@@ -160,52 +206,28 @@
 
     const hiddenInput = document.getElementById('hiddenInput');
     const canvas = document.getElementById('canvas');
+    const sparkleContainer = document.getElementById('sparkle-container');
     const nowPlaying = document.getElementById('nowPlaying');
 
     let controller, typingTimeout;
     let cues = [], lastTrackId = null, lastDisplayedIndex = -1;
     const svgCache = new Map();
 
-    // ✅ Pop-in image logic
-    let popTimer = null;
-
-    function showPopImage() {
-      const img = document.getElementById('popImage');
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
-
-      const startX = Math.random() * (vw - 200);
-      const startY = Math.random() * (vh - 200);
-      img.style.left = `${startX}px`;
-      img.style.top = `${startY}px`;
-      img.style.opacity = '1';
-      img.style.display = 'block';
-
-      let dx = (Math.random() < 0.5 ? -1 : 1) * (2 + Math.random() * 3);
-      let dy = (Math.random() < 0.5 ? -1 : 1) * (1 + Math.random() * 2);
-      let steps = 60;
-
-      const move = () => {
-        const x = parseFloat(img.style.left);
-        const y = parseFloat(img.style.top);
-        img.style.left = `${x + dx}px`;
-        img.style.top = `${y + dy}px`;
-        if (--steps > 0) requestAnimationFrame(move);
-        else {
-          img.style.opacity = '0';
-          setTimeout(() => img.style.display = 'none', 1000);
-        }
-      };
-
-      requestAnimationFrame(move);
+    function createSparkles(count = 10) {
+      sparkleContainer.innerHTML = '';
+      for (let i = 0; i < count; i++) {
+        const sparkle = document.createElement('div');
+        sparkle.className = 'sparkle';
+        sparkle.style.left = `${10 + Math.random() * 80}%`;
+        sparkle.style.top = `${10 + Math.random() * 60}%`;
+        sparkle.style.animationDelay = `${Math.random() * 2}s`;
+        sparkleContainer.appendChild(sparkle);
+      }
     }
 
-    function randomPopLoop() {
-      if (popTimer) clearTimeout(popTimer);
-      popTimer = setTimeout(() => {
-        showPopImage();
-        randomPopLoop();
-      }, 20000 + Math.random() * 20000);
+    function showSparkles(enabled) {
+      sparkleContainer.style.display = enabled ? 'block' : 'none';
+      if (enabled) createSparkles(10);
     }
 
     function getCurrentTimeString() {
@@ -302,7 +324,7 @@
         }
 
         if (isPlaying && cues.length) {
-          if (!popTimer) randomPopLoop();
+          showSparkles(true);
           let idx = -1;
           for (let i = 0; i < cues.length; i++) {
             if (cues[i].time_ms <= prog) idx = i;
@@ -312,14 +334,13 @@
             lastDisplayedIndex = idx;
             showHandwriting(cues[idx].text);
           }
-        } else if (!isPlaying) {
-          if (popTimer) {
-            clearTimeout(popTimer);
-            popTimer = null;
-          }
+        } else {
+          showSparkles(false);
           showHandwriting('▶️ Press Play');
         }
-      } catch {}
+      } catch {
+        showSparkles(false);
+      }
     }
 
     async function init() {
