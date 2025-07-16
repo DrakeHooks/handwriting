@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <title>handwriting</title>
-    <link rel="icon" href="/static/favicon.ico" type="image/x-icon">
+  <link rel="icon" href="/static/favicon.ico" type="image/x-icon">
   <style>
     html, body {
       margin: 0;
@@ -13,6 +13,7 @@
       background: #fff;
       font-family: sans-serif;
       user-select: none;
+      overflow: hidden;
     }
 
     #canvas {
@@ -70,6 +71,11 @@
       text-decoration: none;
       font-family: Helvetica, sans-serif;
       white-space: nowrap;
+      cursor: pointer;
+    }
+
+    .spotify-link .link-menu a.disabled {
+      opacity: 0.4;
     }
 
     @media (min-width: 900px) {
@@ -101,81 +107,25 @@
       z-index: 10;
     }
 
-    @keyframes floatUp {
-      from { transform: translateY(0); }
-      to   { transform: translateY(-5px); }
-    }
-
-    #nowPlaying .char {
-      display: inline-block;
-      animation: floatUp 0.6s ease-in-out infinite alternate;
-    }
-
     .loading {
       color: gray;
       font-size: 1.2rem;
     }
 
-    /* ✨ Sparkle animation container */
-    #sparkle-container {
+    /* 🎯 Floating PNGs */
+    .falling-pop {
       position: absolute;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 100%;
+      z-index: 9999;
       pointer-events: none;
-      z-index: 999;
     }
 
-    .sparkle {
-      position: absolute;
-      width: 6px;
-      height: 6px;
-      background: black;
-      border-radius: 50%;
-      opacity: 0;
-      animation: sparkleAnim 2s ease-in-out infinite;
+    @keyframes fallFade {
+      0%   { transform: translateY(-150px) rotate(0deg); opacity: 1; }
+      100% { transform: translateY(110vh) rotate(360deg); opacity: 0; }
     }
-
-    .sparkle::before, .sparkle::after {
-      content: '';
-      position: absolute;
-      background: black;
-      transform: rotate(45deg);
-    }
-
-    .sparkle::before {
-      width: 12px;
-      height: 2px;
-      top: 2px;
-      left: -3px;
-    }
-
-    .sparkle::after {
-      width: 2px;
-      height: 12px;
-      top: -3px;
-      left: 2px;
-    }
-
-    @keyframes sparkleAnim {
-      0% {
-        transform: scale(0.8) translateY(0);
-        opacity: 0;
-      }
-      25% {
-        opacity: 1;
-      }
-      50% {
-        transform: scale(1.2) translateY(-10px);
-      }
-      75% {
-        opacity: 1;
-      }
-      100% {
-        transform: scale(0.8) translateY(-20px);
-        opacity: 0;
-      }
+    @keyframes fallNoFade {
+      0%   { transform: translateY(-150px) rotate(0deg); opacity: 1; }
+      100% { transform: translateY(110vh) rotate(360deg); opacity: 1; }
     }
   </style>
 </head>
@@ -187,51 +137,44 @@
     <span class="tick" onclick="toggleLinks(event)">\</span>
     <div class="link-menu" id="linkMenu">
       <a href="/login">spotify (beta)</a>
+      <a href="#" id="motionToggle">motion</a>
     </div>
   </div>
 
-  <div id="canvas">
-    <div id="sparkle-container"></div>
-  </div>
+  <div id="canvas"></div>
   <div id="nowPlaying"></div>
 
   <script>
-    function toggleLinks(event) {
-      event.stopPropagation();
-      const menu = document.getElementById('linkMenu');
-      const tick = document.querySelector('.spotify-link .tick');
-      const expanded = menu.classList.toggle('visible');
-      tick.textContent = expanded ? '/' : '\\';
+    // menu toggle
+    function toggleLinks(e) {
+      e.stopPropagation();
+      const m = document.getElementById('linkMenu'),
+            t = document.querySelector('.spotify-link .tick'),
+            open = m.classList.toggle('visible');
+      t.textContent = open ? '/' : '\\';
     }
+
+    // motion toggle
+    let motionEnabled = true;
+    function toggleMotion(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      motionEnabled = !motionEnabled;
+      e.currentTarget.classList.toggle('disabled', !motionEnabled);
+    }
+    document.getElementById('motionToggle')
+      .addEventListener('click', toggleMotion);
 
     const hiddenInput = document.getElementById('hiddenInput');
     const canvas = document.getElementById('canvas');
-    const sparkleContainer = document.getElementById('sparkle-container');
     const nowPlaying = document.getElementById('nowPlaying');
 
     let controller, typingTimeout;
     let cues = [], lastTrackId = null, lastDisplayedIndex = -1;
     const svgCache = new Map();
 
-    function createSparkles(count = 10) {
-      sparkleContainer.innerHTML = '';
-      for (let i = 0; i < count; i++) {
-        const sparkle = document.createElement('div');
-        sparkle.className = 'sparkle';
-        sparkle.style.left = `${10 + Math.random() * 80}%`;
-        sparkle.style.top = `${10 + Math.random() * 60}%`;
-        sparkle.style.animationDelay = `${Math.random() * 2}s`;
-        sparkleContainer.appendChild(sparkle);
-      }
-    }
-
-    function showSparkles(enabled) {
-      sparkleContainer.style.display = enabled ? 'block' : 'none';
-      if (enabled) createSparkles(10);
-    }
-
     function getCurrentTimeString() {
-      const opts = { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'America/New_York' };
+      const opts = { hour:'numeric', minute:'2-digit', hour12:true, timeZone:'America/New_York' };
       return `It's ${new Date().toLocaleTimeString('en-US', opts)} in Wilmington, NC`;
     }
 
@@ -259,7 +202,7 @@
       const fd = new FormData();
       fd.append('text', text);
       try {
-        const res = await fetch('/generate-svg', { method: 'POST', body: fd, signal: controller.signal });
+        const res = await fetch('/generate-svg', { method:'POST', body:fd, signal:controller.signal });
         const raw = await res.text();
         svgCache.set(text, raw);
         canvas.innerHTML = styleSVG(raw);
@@ -268,83 +211,41 @@
       }
     }
 
-    async function preloadAllChunks() {
-      for (let cue of cues) {
-        if (svgCache.has(cue.text)) continue;
-        const fd = new FormData();
-        fd.append('text', cue.text);
-        try {
-          const res = await fetch('/generate-svg', { method: 'POST', body: fd });
-          if (res.ok) {
-            const raw = await res.text();
-            svgCache.set(cue.text, raw);
-          }
-        } catch {}
-      }
+    // floating pop.png logic
+    function spawnPop() {
+      if (!motionEnabled) return;
+      const img = document.createElement('img');
+      img.src = "/static/pop.png"; // or "./pop.png" if local
+      img.className = 'falling-pop';
+
+      const size = 80 + Math.random()*80;
+      img.style.width = `${size}px`;
+
+      const side = Math.random()>0.5 ? 'left' : 'right';
+      const offset = Math.random() * (window.innerWidth * 0.3);
+      img.style[side] = `${offset}px`;
+      img.style.top = `-150px`;
+
+      const fade = Math.random()<0.5;
+      const animName = fade ? 'fallFade' : 'fallNoFade';
+      const duration = 4 + Math.random()*3;
+      img.style.animation = `${animName} ${duration}s linear forwards`;
+
+      img.addEventListener('animationend', () => img.remove());
+      document.body.appendChild(img);
     }
 
-    async function loadTimedLyrics(trackId) {
-      if (trackId === lastTrackId) return;
-      lastTrackId = trackId;
-      lastDisplayedIndex = -1;
-      const res = await fetch('/lyrics-lrc');
-      cues = res.ok ? await res.json() : [];
-      await preloadAllChunks();
-    }
-
-    function updateBadge(item) {
-      if (!item) {
-        nowPlaying.textContent = '';
-        return;
-      }
-      const artist = item.artists[0].name;
-      const title = item.name;
-      let html = 'Now Playing: ';
-      const full = `${artist} — ${title}`;
-      full.split('').forEach((ch, i) => {
-        const delay = (i * 0.07).toFixed(2) + 's';
-        html += `<span class="char" style="animation-delay:${delay}">${ch}</span>`;
-      });
-      nowPlaying.innerHTML = html;
-    }
-
-    async function pollPlayback() {
-      try {
-        const res = await fetch('/current-track');
-        if (!res.ok) throw '';
-        const data = await res.json();
-        const item = data.item;
-        const prog = data.progress_ms;
-        const isPlaying = data.is_playing || false;
-
-        updateBadge(item);
-
-        if (item && item.id !== lastTrackId) {
-          await loadTimedLyrics(item.id);
-        }
-
-        if (isPlaying && cues.length) {
-          showSparkles(true);
-          let idx = -1;
-          for (let i = 0; i < cues.length; i++) {
-            if (cues[i].time_ms <= prog) idx = i;
-            else break;
-          }
-          if (idx > lastDisplayedIndex) {
-            lastDisplayedIndex = idx;
-            showHandwriting(cues[idx].text);
-          }
-        } else {
-          showSparkles(false);
-          showHandwriting('▶️ Press Play');
-        }
-      } catch {
-        showSparkles(false);
-      }
+    function startPopLoop() {
+      (function loop(){
+        spawnPop();
+        setTimeout(loop, 1200 + Math.random()*800);
+      })();
     }
 
     async function init() {
       await showCurrentTime();
+      startPopLoop();
+
       setInterval(() => {
         if (!hiddenInput.value.trim()) showCurrentTime();
       }, 30000);
@@ -360,16 +261,6 @@
 
       window.addEventListener('click', () => hiddenInput.focus());
       window.addEventListener('keydown', () => hiddenInput.focus());
-
-      try {
-        const { logged_in } = await (await fetch('/auth-status')).json();
-        if (logged_in) {
-          document.querySelector('.spotify-link').style.display = 'none';
-          hiddenInput.style.display = 'none';
-          await pollPlayback();
-          setInterval(pollPlayback, 1000);
-        }
-      } catch {}
     }
 
     init();
