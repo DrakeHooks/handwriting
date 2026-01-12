@@ -194,7 +194,7 @@
   <div class="spotify-link">
     <span class="tick" onclick="toggleLinks(event)">\</span>
     <div class="link-menu" id="linkMenu">
-      <a id="loginLink" href="/login">spotify (beta)</a>
+      <a href="/login">spotify (beta)</a>
       <a id="motionToggle" href="#">motion</a>
     </div>
   </div>
@@ -214,16 +214,20 @@
       t.textContent = open ? '/' : '\\';
     }
 
-    // — motion toggle
-    let motionEnabled = true;
+    // — motion toggle (DEFAULT OFF)
+    let motionEnabled = false;
+
     function toggleMotion(e) {
       e.preventDefault();
       e.stopPropagation();
       motionEnabled = !motionEnabled;
       e.currentTarget.classList.toggle('disabled', !motionEnabled);
     }
-    document.getElementById('motionToggle')
-      .addEventListener('click', toggleMotion);
+
+    const motionToggleEl = document.getElementById('motionToggle');
+    motionToggleEl.addEventListener('click', toggleMotion);
+    // reflect default state in UI
+    motionToggleEl.classList.toggle('disabled', !motionEnabled);
 
     // — sparkles
     const sparkleContainer = document.getElementById('sparkle-container');
