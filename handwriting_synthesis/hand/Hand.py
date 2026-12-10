@@ -69,7 +69,11 @@ class Hand(object):
     def _sample(self, lines, biases=None, styles=None):
         num_samples = len(lines)
         
-        max_tsteps = 800000 * max([len(i) for i in lines])
+        longest_line = max(len(line) for line in lines)
+        max_tsteps = 800000 * longest_line
+        steps_per_char = os.environ.get('HANDWRITING_STEPS_PER_CHAR')
+        if steps_per_char:
+            max_tsteps = min(max_tsteps, 120 + max(1, int(steps_per_char)) * longest_line)
         biases = biases if biases is not None else [0.5] * num_samples
 
         x_prime = np.zeros([num_samples, 1400, 3])

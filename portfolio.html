@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>handwriting</title>
   <link rel="icon" href="/static/favicon.ico" type="image/x-icon">
   <style>
@@ -188,7 +189,7 @@
 </head>
 <body onclick="hiddenInput.focus()" onkeydown="hiddenInput.focus()">
 
-  <input id="hiddenInput" autofocus autocomplete="off"
+  <input id="hiddenInput" aria-label="Type to generate handwriting" maxlength="80" autofocus autocomplete="off"
          autocorrect="off" autocapitalize="off" spellcheck="false" />
 
   <div class="spotify-link">

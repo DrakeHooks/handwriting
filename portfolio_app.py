@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
-from handwriting_synthesis import Hand
+from handwriting_synthesis import Hand, drawing
 
 ROOT = Path(__file__).resolve().parent
 STATIC = ROOT / "static"
@@ -21,7 +21,9 @@ MAX_TEXT = 80
 
 @asynccontextmanager
 async def lifespan(app):
-    app.state.model = await run_in_threadpool(Hand)
+    model = await run_in_threadpool(Hand)
+    await run_in_threadpool(draw_svg, model, 'Ready')
+    app.state.model = model
     app.state.render_lock = asyncio.Lock()
     yield
 
@@ -77,6 +79,8 @@ async def generate_svg(request: Request):
     except (UnicodeDecodeError, ValueError):
         return JSONResponse({"error": "Invalid input."}, 400)
     clean = re.sub(r"[^A-Za-z0-9':, ]+", "", text)
+    supported = set(drawing.alphabet)
+    clean = "".join(char if char in supported else char.lower() for char in clean)
     clean = " ".join(clean.split())[:MAX_TEXT]
     if not clean:
         return Response(status_code=204)

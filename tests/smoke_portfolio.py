@@ -16,7 +16,7 @@ page = get('/')[0]
 assert b'generate-svg' in page and b'sparkle-container' in page
 assert get('/static/pop.png')[0].startswith(b'\x89PNG')
 assert json.loads(get('/auth-status')[0])['spotify_enabled'] is False
-for text in ("Hello from Wilmington", "It's 5:10 PM in Wilmington, NC"):
+for text in ("Hello from Wilmington", "XYZ work too", "It's 5:10 PM in Wilmington, NC"):
     xml, response = get('/generate-svg', urlencode({'text':text}).encode())
     assert response.headers.get_content_type() == 'image/svg+xml'
     assert response.headers['Cache-Control'] == 'no-store'
