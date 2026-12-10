@@ -1,0 +1,32 @@
+name: Build private browser handwriting preview
+on:
+  push:
+    branches: [pages-preview]
+permissions:
+  contents: read
+concurrency:
+  group: handwriting-browser-preview
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Export the original inference weights
+        run: |
+          docker build -f Dockerfile.portfolio -t handwriting-browser-export .
+          mkdir -p browser-dist
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/src:ro" -v "$PWD/browser-dist:/out" handwriting-browser-export python /src/browser_demo/export_model.py /src /out
+      - name: Test typed phrases using real weights in Chromium
+        run: |
+          npm install --no-save --no-package-lock puppeteer-core@24.33.0
+          python3 -m http.server 8767 --bind 127.0.0.1 -d browser-dist > /tmp/handwriting-http.log 2>&1 &
+          for i in $(seq 1 15); do if curl -fsS http://127.0.0.1:8767/ > /dev/null; then break; fi; sleep 1; done
+          node browser_demo/test_browser.cjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: private-handwriting-browser-preview
+          path: browser-dist
+          include-hidden-files: true
+          retention-days: 2

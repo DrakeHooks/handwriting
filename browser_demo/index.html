@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="An interactive handwriting experiment by Drake Hooks.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; worker-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'">
+  <title>handwriting</title>
+  <link rel="icon" href="./static/favicon.ico">
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: #fff;
+      font-family: sans-serif;
+      user-select: none;
+      overflow: hidden;
+    }
+
+    #canvas {
+      width: 100%;
+      height: calc(100% - 6rem);
+      box-sizing: border-box;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      white-space: pre-wrap;
+      margin-top: 6rem;
+      position: relative;
+      z-index: 1;
+    }
+
+    #hiddenInput {
+      position: absolute;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .spotify-link {
+      position: fixed;
+      top: 1rem;
+      right: 1rem;
+      z-index: 9999;
+    }
+
+    .spotify-link .tick {
+      font-size: 48px;
+      font-family: Helvetica, sans-serif;
+      cursor: pointer;
+      user-select: none;
+      background: white;
+    }
+
+    .spotify-link .link-menu {
+      position: absolute;
+      top: 0;
+      right: calc(100% + 1rem);
+      display: none;
+      flex-direction: row-reverse;
+      gap: 1rem;
+      background: white;
+      white-space: nowrap;
+    }
+
+    .spotify-link .link-menu.visible {
+      display: flex;
+    }
+
+    .spotify-link .link-menu a {
+      font-size: 28px;
+      color: black;
+      text-decoration: none;
+      font-family: Helvetica, sans-serif;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+
+    .spotify-link .link-menu a.disabled {
+      opacity: 0.4;
+    }
+
+    @media (min-width: 900px) {
+      .spotify-link .tick {
+        font-size: 32px;
+      }
+      .spotify-link .link-menu a {
+        font-size: 20px;
+      }
+      #canvas {
+        height: calc(100% - 5rem);
+        margin-top: 5rem;
+      }
+    }
+
+    #nowPlaying {
+      position: fixed;
+      bottom: 1rem;
+      right: 1rem;
+      background: rgba(255,255,255,0.8);
+      padding: 0.3rem 0.6rem;
+      border-radius: 0.3rem;
+      font-size: 0.9rem;
+      font-family: 'Helvetica', sans-serif;
+      font-style: italic;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    @keyframes floatUp {
+      from { transform: translateY(0); }
+      to   { transform: translateY(-5px); }
+    }
+
+    #nowPlaying .char {
+      display: inline-block;
+      animation: floatUp 0.6s ease-in-out infinite alternate;
+    }
+
+    .loading {
+      color: gray;
+      font-size: 1.2rem;
+    }
+
+    /* ✨ Sparkle animation container */
+    #sparkle-container {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 999;
+    }
+
+    .sparkle {
+      position: absolute;
+      width: 6px;
+      height: 6px;
+      background: black;
+      border-radius: 50%;
+      opacity: 0;
+      animation: sparkleAnim 2s ease-in-out infinite;
+    }
+
+    .sparkle::before, .sparkle::after {
+      content: '';
+      position: absolute;
+      background: black;
+      transform: rotate(45deg);
+    }
+
+    .sparkle::before {
+      width: 12px;
+      height: 2px;
+      top: 2px;
+      left: -3px;
+    }
+
+    .sparkle::after {
+      width: 2px;
+      height: 12px;
+      top: -3px;
+      left: 2px;
+    }
+
+    @keyframes sparkleAnim {
+      0% { transform: scale(0.8) translateY(0); opacity: 0; }
+      25% { opacity: 1; }
+      50% { transform: scale(1.2) translateY(-10px); }
+      75% { opacity: 1; }
+      100% { transform: scale(0.8) translateY(-20px); opacity: 0; }
+    }
+
+    /* 🎯 Falling pop.png */
+    .falling-pop {
+      position: absolute;
+      z-index: 9999;
+      pointer-events: none;
+    }
+    @keyframes fallFade {
+      0%   { transform: translateY(-150px) rotate(0deg); opacity:1; }
+      100% { transform: translateY(110vh) rotate(360deg); opacity:0; }
+    }
+    @keyframes fallNoFade {
+      0%   { transform: translateY(-150px) rotate(0deg); opacity:1; }
+      100% { transform: translateY(110vh) rotate(360deg); opacity:1; }
+    }
+  
+    #canvas { margin-inline:auto; padding:1rem; }
+    #drawing { max-width:min(90vw, 1120px); width:max-content; }
+    #drawing svg { display:block; width:min(90vw, 1120px); max-height:60svh; }
+    #status { font-size:.9rem; position:fixed; bottom:1rem; right:1rem; color:#595959; margin:0; }
+    #type { position:fixed; bottom:1rem; left:1rem; font:inherit; color:inherit; background:#fff; border:0; padding:.3rem; }
+    .tick { border:0; color:inherit; padding:0; }
+    #linkMenu button { font:inherit; color:inherit; border:0; background:transparent; padding:.3rem; }
+    .loading { font-size:.9rem; color:#595959; }
+    @media(prefers-reduced-motion:reduce){.falling-pop{display:none!important}}
+  </style>
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <input id="hiddenInput" aria-label="Type something to see it handwritten" maxlength="80" autocomplete="off" autocapitalize="off" spellcheck="false" autofocus>
+  <div class="spotify-link" aria-label="Preferences">
+    <button id="menu" type="button" class="tick" aria-expanded="false" aria-controls="linkMenu" aria-label="Preferences">\</button>
+    <div class="link-menu" id="linkMenu"><button id="motion" type="button" aria-pressed="true">motion</button></div>
+  </div>
+  <main id="canvas" aria-label="Handwriting preview"><div id="drawing" aria-live="polite"></div></main>
+  <button id="type" type="button">type</button>
+  <p id="status" role="status">Loading handwriting model…</p>
+</body>
+</html>
