@@ -1,0 +1,45 @@
+name: Deploy the tested handwriting browser build
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/deploy-browser-pages.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+  pages: write
+  id-token: write
+concurrency:
+  group: handwriting-pages
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      # Pin the browser artifact that passed the real-checkpoint desktop and mobile smoke tests.
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48662956691
+          name: private-handwriting-browser-preview
+          path: browser-dist
+      - name: Check the public file allowlist
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          root = Path("browser-dist")
+          required = {"index.html","app.mjs","engine.mjs","worker.mjs","model.json","weights.bin",
+                      "static/favicon.ico","static/pop.png"}
+          paths = list(root.rglob("*"))
+          actual = {p.relative_to(root).as_posix() for p in paths if p.is_file()}
+          assert not any(p.is_symlink() for p in paths), "Unexpected symlink"
+          assert required <= actual <= required | {".nojekyll"}, sorted(actual)
+          PY
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa
+        with:
+          path: browser-dist
+      - uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e
+        id: publish
