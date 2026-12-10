@@ -1,0 +1,22 @@
+name: handwriting
+services:
+  app:
+    image: ghcr.io/drakehooks/handwriting-portfolio:portfolio
+    ports:
+      - "${HANDWRITING_BIND:-127.0.0.1}:8098:8000"
+    restart: unless-stopped
+    cpus: 1.0
+    mem_limit: 2g
+    pids_limit: 128
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging:
+      driver: json-file
+      options:
+        max-size: 5m
+        max-file: "2"

@@ -1,0 +1,14 @@
+FROM python:3.11-slim-bookworm
+WORKDIR /app
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 TF_CPP_MIN_LOG_LEVEL=2 TF_ENABLE_ONEDNN_OPTS=0 TF_NUM_INTRAOP_THREADS=1 TF_NUM_INTEROP_THREADS=1 OPENBLAS_NUM_THREADS=1 MPLCONFIGDIR=/tmp/matplotlib PREDICTION_DIR=/tmp/prediction PYTHONPATH=/app
+COPY portfolio-requirements.txt .
+RUN python -m pip install --no-cache-dir -r portfolio-requirements.txt
+COPY portfolio_app.py portfolio.html ./
+COPY handwriting_synthesis ./handwriting_synthesis
+COPY static/favicon.ico static/pop.png ./static/
+RUN groupadd -g 10001 app && useradd -u 10001 -g app -M app
+WORKDIR /tmp
+USER 10001:10001
+EXPOSE 8000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=90s CMD python -c "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/healthz',timeout=4).close()"
+CMD ["python","-m","uvicorn","portfolio_app:app","--host","0.0.0.0","--port","8000","--limit-concurrency","16","--no-access-log"]

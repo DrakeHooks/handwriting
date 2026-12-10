@@ -1,0 +1,33 @@
+name: Build and smoke-test handwriting
+on:
+  push:
+    branches: [portfolio-deploy]
+permissions:
+  contents: read
+  packages: write
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Build from the original model checkpoint
+        run: docker build -f Dockerfile.portfolio -t handwriting:test .
+      - name: Run and verify the container
+        run: |
+          sed 's|ghcr.io/drakehooks/handwriting-portfolio:portfolio|handwriting:test|' compose.portfolio.yml > /tmp/handwriting-test.yml
+          docker compose -f /tmp/handwriting-test.yml up -d --wait --wait-timeout 150
+          python3 tests/smoke_portfolio.py
+      - name: Container logs on failure
+        if: failure()
+        run: docker compose -f /tmp/handwriting-test.yml logs --no-color
+      - name: Publish the verified image to the private registry
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          image=ghcr.io/drakehooks/handwriting-portfolio
+          docker tag handwriting:test "$image:$GITHUB_SHA"
+          docker push "$image:$GITHUB_SHA"
+          docker tag handwriting:test "$image:portfolio"
+          docker push "$image:portfolio"
