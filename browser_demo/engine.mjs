@@ -91,6 +91,7 @@ export function makeEngine(config, data) {
       .map(c=>ids.has(c)?c:c.toLowerCase()).filter(c=>ids.has(c)&&c!=='\0').slice(0,80);
     if (!clean.length) return null;
     const chars=clean.map(c=>ids.get(c));
+    chars.push(ids.get('\0')); // end-of-text token used by encode_ascii
     const n=chars.length;
     const [f1,f2,f3,focus,mixture]=planes;
     const s1=recurrent(W+3,H,f1),s2=recurrent(W+3+H,H,f2),s3=recurrent(W+3+H,H,f3);
