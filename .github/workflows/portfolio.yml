@@ -2,9 +2,12 @@ name: Build and smoke-test handwriting
 on:
   push:
     branches: [portfolio-deploy]
+  workflow_dispatch:
 permissions:
   contents: read
-  packages: write
+concurrency:
+  group: handwriting-portfolio
+  cancel-in-progress: true
 jobs:
   image:
     runs-on: ubuntu-latest
@@ -12,22 +15,24 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - name: Build from the original model checkpoint
-        run: docker build -f Dockerfile.portfolio -t handwriting:test .
+        run: docker build -f Dockerfile.portfolio -t handwriting-portfolio:verified .
       - name: Run and verify the container
         run: |
-          sed 's|ghcr.io/drakehooks/handwriting-portfolio:portfolio|handwriting:test|' compose.portfolio.yml > /tmp/handwriting-test.yml
-          docker compose -f /tmp/handwriting-test.yml up -d --wait --wait-timeout 150
+          docker compose -f compose.portfolio.yml up -d --wait --wait-timeout 150 --pull never
           python3 tests/smoke_portfolio.py
       - name: Container logs on failure
         if: failure()
-        run: docker compose -f /tmp/handwriting-test.yml logs --no-color
-      - name: Publish the verified image to the private registry
-        env:
-          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: docker compose -f compose.portfolio.yml logs --no-color
+      - name: Package the verified image
         run: |
-          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          image=ghcr.io/drakehooks/handwriting-portfolio
-          docker tag handwriting:test "$image:$GITHUB_SHA"
-          docker push "$image:$GITHUB_SHA"
-          docker tag handwriting:test "$image:portfolio"
-          docker push "$image:portfolio"
+          mkdir -p output
+          docker save handwriting-portfolio:verified | gzip -1 > output/handwriting-image.tar.gz
+          cp compose.portfolio.yml output/
+          cd output
+          sha256sum handwriting-image.tar.gz compose.portfolio.yml > SHA256SUMS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: handwriting-verified-image
+          path: output/
+          compression-level: 0
+          retention-days: 2

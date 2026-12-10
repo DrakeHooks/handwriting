@@ -1,7 +1,7 @@
 name: handwriting
 services:
   app:
-    image: ghcr.io/drakehooks/handwriting-portfolio:portfolio
+    image: handwriting-portfolio:verified
     ports:
       - "${HANDWRITING_BIND:-127.0.0.1}:8098:8000"
     restart: unless-stopped
