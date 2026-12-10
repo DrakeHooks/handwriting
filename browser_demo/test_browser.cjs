@@ -33,7 +33,7 @@ const {execSync}=require('node:child_process');
       last=d;
     }
     assert.equal(errors.length,0,errors.join('\n'));
-    assert.equal(await page.$('.falling-pop, #sparkle-container, #motion').then(x=>x.length),0);
+    assert.equal(await page.evaluate(() => document.querySelectorAll('.falling-pop, #sparkle-container, #motion').length), 0);
     assert.ok(requests.every(([,url])=>!url.endsWith('/pop.png')));
     assert.ok(requests.some(([,url])=>url.endsWith('/weights.bin')));
     assert.ok(requests.every(([method,url])=>method==='GET'&&url.startsWith(origin+'/')));
