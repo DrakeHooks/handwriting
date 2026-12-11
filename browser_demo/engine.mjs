@@ -3,7 +3,11 @@
 const sigmoid = x => x < 0 ? Math.exp(x) / (1 + Math.exp(x)) : 1 / (1 + Math.exp(-x));
 const softplus = x => Math.max(0, x) + Math.log1p(Math.exp(-Math.abs(x)));
 const alloc = n => new Float32Array(n);
-const turn = () => new Promise(resolve => setTimeout(resolve, 0));
+// Yield to new worker messages without chained timer clamping in background tabs.
+const channel = new MessageChannel();
+let resume;
+channel.port1.onmessage = () => { const done = resume; resume = null; done?.(); };
+const turn = () => new Promise(resolve => { resume = resolve; channel.port2.postMessage(0); });
 
 function layer(weights, start, rows, cols) {
   return {
@@ -86,10 +90,7 @@ export function makeEngine(config, data) {
   });
   if (offset!==data.length) throw Error('Incomplete model download');
   const ids=new Map(alphabet.map((c,i)=>[c,i]));
-  return async function draw(raw, cancelled=()=>false) {
-    const clean=Array.from(String(raw).replace(/\s+/g,' ').trim())
-      .map(c=>ids.has(c)?c:c.toLowerCase()).filter(c=>ids.has(c)&&c!=='\0').slice(0,80);
-    if (!clean.length) return null;
+  async function attempt(clean, cancelled, attentionRate) {
     const chars=clean.map(c=>ids.get(c));
     chars.push(ids.get('\0')); // end-of-text token used by encode_ascii
     const n=chars.length;
@@ -97,17 +98,17 @@ export function makeEngine(config, data) {
     const s1=recurrent(W+3,H,f1),s2=recurrent(W+3+H,H,f2),s3=recurrent(W+3+H,H,f3);
     const w=alloc(W), pen=new Float32Array([0,0,1]), focusInput=alloc(W+3+H);
     const loc=alloc(A), al=alloc(A), be=alloc(A), att=alloc(3*A), out=alloc(6*G+1);
-    let x=0,y=0,highest=-1,completed=false;
+    let x=0,y=0,highest=-1,lastAdvance=0,completed=false;
     const points=[];
     const cap=120+60*n;
     for(let step=0;step<cap;step++){
-      if (step%12===0) { if(cancelled()) return null; if(step) await turn(); }
+      if (step%12===0) { if(step) await turn(); if(cancelled()) return null; }
       s1.step(w,pen);
       focusInput.set(w);focusInput.set(pen,W);focusInput.set(s1.h,W+3);
       focus.compute(focusInput,att);
       for(let k=0;k<A;k++){
         al[k]=softplus(att[k]);be[k]=Math.max(0.01,softplus(att[A+k]));
-        loc[k]+=softplus(att[2*A+k])/25;
+        loc[k]+=softplus(att[2*A+k])*attentionRate/25;
       }
       w.fill(0);let best=-1,arg=0;
       for(let i=0;i<140;i++){
@@ -116,7 +117,9 @@ export function makeEngine(config, data) {
         if(sum>best){best=sum;arg=i;}
         if(i<n)w[chars[i]]+=sum;
       }
-      highest=Math.max(highest,arg);
+      if(arg>highest){highest=arg;lastAdvance=step;}
+      // A recurrent loop can drag a pen across the page while attention is stuck.
+      if(step-lastAdvance>155) return null;
       s2.step(pen,s1.h,w);s3.step(pen,s2.h,w);
       mixture.compute(s3.h,out);
       // The original site's very high bias (796) makes component means dominate.
@@ -129,8 +132,54 @@ export function makeEngine(config, data) {
       x+=pen[0];y+=pen[1];
       points.push([x,y,Boolean(pen[2])]);
     }
-    if(!completed && highest<n-1)throw Error('The model did not finish the phrase');
-    if(points.length<3)throw Error('The model produced too few strokes');
-    return {...pathFromStrokes(points),steps:points.length,attention:highest};
+    if(!completed || points.length<3) return null;
+    try {
+      const result=pathFromStrokes(points);
+      if(result.height>155 || points.length>150+32*clean.length) return null;
+      return result;
+    } catch { return null; }
+  }
+  // Preserve the full-phrase model output when healthy. Restart attention on smaller
+  // pieces when it gets stuck, and compose the pieces using their ink baselines.
+  const coords = /([ML])(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/g;
+  function combine(left,right,gap) {
+    const medianY = r => {
+      const ys=[...r.d.matchAll(coords)].map(m=>Number(m[3])).sort((a,b)=>a-b);
+      return ys[Math.floor(ys.length/2)];
+    };
+    const a=medianY(left), b=medianY(right), baseline=Math.max(a,b);
+    const dx=left.width-8+gap;
+    const move=(r,x,y)=>r.d.replace(coords,(_,c,u,v)=>c+(Number(u)+x).toFixed(2)+','+(Number(v)+y).toFixed(2));
+    return {d:move(left,0,baseline-a)+' '+move(right,dx,baseline-b),
+      width:dx+right.width,height:Math.ceil(Math.max(left.height+baseline-a,right.height+baseline-b))};
+  }
+  async function recover(clean,cancelled) {
+    const whole=await attempt(clean,cancelled,1);
+    if(whole||cancelled()) return whole;
+    if(clean.length<=16) {
+      for(const speed of [1.12,0.91]){
+        const alternative=await attempt(clean,cancelled,speed);
+        if(alternative||cancelled()) return alternative;
+      }
+    }
+    if(clean.length<2) return null;
+    const middle=clean.length/2;
+    const spaces=clean.map((c,i)=>c===' '?i:-1).filter(i=>i>0&&i<clean.length-1);
+    spaces.sort((a,b)=>Math.abs(a-middle)-Math.abs(b-middle));
+    const cut=spaces[0]??Math.floor(middle);
+    const hasSpace=clean[cut]===' ';
+    const left=await recover(clean.slice(0,cut),cancelled);
+    if(!left||cancelled()) return null;
+    const right=await recover(clean.slice(cut+(hasSpace?1:0)),cancelled);
+    return right?combine(left,right,hasSpace?16:4):null;
+  }
+  return async function draw(raw,cancelled=()=>false) {
+    const clean=Array.from(String(raw).normalize('NFKC').replace(/[‘’]/g,"'").replace(/[“”]/g,'"')
+        .replace(/[–—]/g,'-').replace(/\s+/g,' ').trim())
+      .map(c=>ids.has(c)?c:c.toLowerCase()).filter(c=>ids.has(c)&&c!=='\0').slice(0,80);
+    if(!clean.length) return null;
+    const result=await recover(clean,cancelled);
+    if(!result&&!cancelled()) throw Error('No usable pen strokes after retry');
+    return result;
   };
 }

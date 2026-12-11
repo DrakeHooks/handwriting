@@ -24,6 +24,7 @@ function display(result,text){
   svg.append(path);drawing.append(svg);
 }
 function render(){
+  if(document.hidden)return;
   activeText=input.value.trim()||currentTime();
   const id=++seq;
   if(mini.has(activeText)){display(mini.get(activeText),activeText);status.textContent='';return;}
@@ -50,4 +51,5 @@ document.addEventListener('keydown',e=>{
   if(!e.ctrlKey&&!e.metaKey&&!e.altKey&&e.key.length===1&&!/^(INPUT|BUTTON|A)$/.test(e.target.tagName))input.focus();
 });
 render();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)render();});
 setInterval(()=>{if(!input.value.trim())render();},30000);
